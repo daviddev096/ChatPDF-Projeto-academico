@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Callable
 
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.vectorstores import FAISS
@@ -61,14 +62,19 @@ PROMPT_RESPOSTA = ChatPromptTemplate.from_messages(
 )
 
 
+def carregar_pdf(caminho: Path, nome: str | None = None) -> list[Document]:
+    """Lê um PDF. Cada página vira um Document (page começa em 0)."""
+    paginas = PyPDFLoader(str(caminho)).load()
+    for pagina in paginas:
+        pagina.metadata["arquivo"] = nome or caminho.name
+    return paginas
+
+
 def carregar_pdfs(pasta: Path) -> list[Document]:
-    """Lê todos os PDFs da pasta. Cada página vira um Document."""
+    """Lê todos os PDFs da pasta."""
     documentos: list[Document] = []
     for caminho in sorted(pasta.glob("*.pdf")):
-        paginas = PyPDFLoader(str(caminho)).load()
-        for pagina in paginas:
-            pagina.metadata["arquivo"] = caminho.name
-        documentos.extend(paginas)
+        documentos.extend(carregar_pdf(caminho))
     return documentos
 
 
@@ -83,10 +89,14 @@ def dividir_documentos(documentos: list[Document]) -> list[Document]:
     return [c for c in chunks if c.page_content.strip()]
 
 
+def criar_embeddings() -> OpenAIEmbeddings:
+    """Modelo de embeddings usado tanto na indexação quanto na busca."""
+    return OpenAIEmbeddings(model=MODELO_EMBEDDING)
+
+
 def criar_vectorstore(chunks: list[Document]) -> FAISS:
     """Gera os embeddings dos chunks e monta o índice FAISS em memória."""
-    embeddings = OpenAIEmbeddings(model=MODELO_EMBEDDING)
-    return FAISS.from_documents(chunks, embeddings)
+    return FAISS.from_documents(chunks, criar_embeddings())
 
 
 def formatar_contexto(docs: list[Document]) -> str:
@@ -109,10 +119,15 @@ def extrair_fontes(docs: list[Document]) -> list[dict]:
 
 
 class ChatPDFRAG:
-    """Responde perguntas buscando trechos relevantes nos PDFs indexados."""
+    """Responde perguntas buscando trechos relevantes nos PDFs indexados.
 
-    def __init__(self, vectorstore: FAISS, k: int = TOP_K):
-        self.retriever = vectorstore.as_retriever(search_kwargs={"k": k})
+    `buscar` é qualquer função que recebe a pergunta e devolve os chunks mais
+    parecidos. Assim o mesmo RAG funciona com FAISS (Streamlit) ou com
+    pgvector (API).
+    """
+
+    def __init__(self, buscar: Callable[[str], list[Document]]):
+        self._buscar = buscar
         llm = ChatOpenAI(model=MODELO_CHAT, temperature=0)
         self._condensar = PROMPT_CONDENSAR | llm | StrOutputParser()
         self._responder = PROMPT_RESPOSTA | llm | StrOutputParser()
@@ -127,7 +142,10 @@ class ChatPDFRAG:
                 "Não foi possível extrair texto dos PDFs. Se forem documentos "
                 "escaneados (imagens), é preciso aplicar OCR antes."
             )
-        return cls(criar_vectorstore(chunks))
+        retriever = criar_vectorstore(chunks).as_retriever(
+            search_kwargs={"k": TOP_K}
+        )
+        return cls(retriever.invoke)
 
     def responder(
         self, pergunta: str, historico: list[BaseMessage]
@@ -143,7 +161,7 @@ class ChatPDFRAG:
                 {"historico": historico, "pergunta": pergunta}
             )
 
-        docs = self.retriever.invoke(busca)
+        docs = self._buscar(busca)
         resposta = self._responder.invoke(
             {
                 "contexto": formatar_contexto(docs),

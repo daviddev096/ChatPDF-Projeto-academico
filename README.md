@@ -17,7 +17,9 @@ O **ChatPDF** é uma aplicação web interativa que permite aos usuários fazere
   - Vetorização com Embeddings da OpenAI (`OpenAIEmbeddings`).
   - Armazenamento em Vector Database (FAISS, em memória).
   - Reescrita da pergunta com o histórico, busca dos trechos relevantes e resposta com fontes (arquivo e página).
-- [ ] **Próximo Passo**: API Spring Boot (Java) com PostgreSQL.
+- [x] **API REST** (`api/`, FastAPI): upload de PDFs, conversas e mensagens com RAG, tudo salvo no PostgreSQL.
+- [x] **Banco vetorial**: embeddings no PostgreSQL com **pgvector** (índice HNSW, busca por cosseno).
+- [ ] **Próximo Passo**: frontend em Angular consumindo a API.
 
 ---
 
@@ -82,4 +84,56 @@ OPENAI_API_KEY=sua_chave_openai_aqui
 Bash
 
 streamlit run 01-app.py
+
+---
+
+## 🌐 API REST (FastAPI + PostgreSQL)
+
+A API guarda documentos, embeddings, conversas e mensagens no PostgreSQL, então nada se perde ao reiniciar. O app Streamlit continua funcionando de forma independente (FAISS em memória).
+
+### Como executar
+
+Pré-requisito: [Docker](https://www.docker.com/) instalado.
+
+```bash
+# 1. Copie o .env.example para .env e preencha a OPENAI_API_KEY
+# 2. Suba o PostgreSQL com pgvector
+docker compose up -d
+
+# 3. Rode a API (na raiz do projeto, com o venv ativo)
+uvicorn api.main:app --reload
+```
+
+A documentação interativa fica em http://localhost:8000/docs. As tabelas e a extensão `vector` são criadas automaticamente na primeira execução.
+
+### Endpoints
+
+| Método | Rota | O que faz |
+|---|---|---|
+| POST | `/documentos` | Envia um PDF, gera os embeddings e salva |
+| GET | `/documentos` | Lista os documentos indexados |
+| DELETE | `/documentos/{id}` | Apaga o documento e seus chunks |
+| POST | `/conversas` | Cria uma conversa |
+| GET | `/conversas` | Lista as conversas |
+| GET | `/conversas/{id}/mensagens` | Histórico da conversa |
+| POST | `/conversas/{id}/mensagens` | Pergunta com RAG; devolve a resposta e as fontes |
+
+### Exemplo (PowerShell)
+
+```powershell
+curl.exe -F "arquivo=@files/fundamentos_necessarios_angular.pdf" http://localhost:8000/documentos
+curl.exe -X POST -H "Content-Type: application/json" -d '{\"titulo\":\"Teste\"}' http://localhost:8000/conversas
+curl.exe -X POST -H "Content-Type: application/json" -d '{\"pergunta\":\"O que preciso saber de RxJS?\"}' http://localhost:8000/conversas/1/mensagens
+```
+
+### Estrutura da API
+
+```text
+api/
+├── main.py       # rotas e configuração do FastAPI
+├── servicos.py   # indexar PDF, buscar chunks, responder (RAG)
+├── models.py     # tabelas: documento, chunk (vector), conversa, mensagem
+├── schemas.py    # formato de entrada e saída (Pydantic)
+└── database.py   # conexão SQLAlchemy com o PostgreSQL
+```
 

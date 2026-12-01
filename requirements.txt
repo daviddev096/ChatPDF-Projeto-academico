@@ -9,3 +9,9 @@ pypdf
 streamlit
 python-dotenv
 faiss-cpu
+fastapi
+uvicorn[standard]
+python-multipart
+sqlalchemy>=2.0
+psycopg[binary]
+pgvector
