@@ -11,12 +11,13 @@ O **ChatPDF** é uma aplicação web interativa que permite aos usuários fazere
 - [x] **Interface Gráfica**: Layout interativo com Streamlit e área de upload de múltiplos PDFs.
 - [x] **Gerenciamento de Arquivos**: Persistência local de documentos PDF carregados na pasta `files/`.
 - [x] **Gerenciamento de Memória**: Estruturação do histórico de mensagens com `ConversationBufferMemory`.
-- [ ] **Próximo Passo (RAG Pipeline)**:
-  - Extração de texto dos PDFs com `PyPDFLoader` / `PyPDFDirectoryLoader`.
+- [x] **RAG Pipeline** (`rag.py`):
+  - Extração de texto dos PDFs com `PyPDFLoader`.
   - Divisão de texto em chunks (`RecursiveCharacterTextSplitter`).
   - Vetorização com Embeddings da OpenAI (`OpenAIEmbeddings`).
-  - Armazenamento em Vector Database (FAISS / Chroma).
-  - Integração com `ConversationalRetrievalChain`.
+  - Armazenamento em Vector Database (FAISS, em memória).
+  - Reescrita da pergunta com o histórico, busca dos trechos relevantes e resposta com fontes (arquivo e página).
+- [ ] **Próximo Passo**: API Spring Boot (Java) com PostgreSQL.
 
 ---
 
@@ -42,7 +43,8 @@ O **ChatPDF** é uma aplicação web interativa que permite aos usuários fazere
 ```text
 chatpdf-project/
 ├── files/               # Diretório onde os arquivos PDF enviados são salvos
-├── app.py               # Código principal da aplicação Streamlit
+├── 01-app.py            # Código principal da aplicação Streamlit
+├── rag.py               # Pipeline RAG (chunks, embeddings, FAISS, resposta)
 ├── requirements.txt     # Dependências do projeto
 ├── .env                 # Variáveis de ambiente (Chave da API da OpenAI)
 └── README.md            # Documentação do projeto
@@ -67,7 +69,7 @@ venv\Scripts\activate
 3. Instalar as Dependências
 Bash
 
-pip install streamlit langchain langchain-community langchain-openai openai python-dotenv pypdf faiss-cpu
+pip install -r requirements.txt
 
 4. Configurar as Variáveis de Ambiente
 
@@ -79,5 +81,5 @@ OPENAI_API_KEY=sua_chave_openai_aqui
 5. Executar a Aplicação
 Bash
 
-streamlit run app.py
+streamlit run 01-app.py
 
