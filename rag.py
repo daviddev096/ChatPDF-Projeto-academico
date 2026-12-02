@@ -31,8 +31,7 @@ CHUNK_OVERLAP = 200
 TOP_K = 4
 MAX_MENSAGENS_HISTORICO = 6
 
-# Tamanho dos vetores. Os dois provedores geram 1536 dimensões (o Gemini
-# permite escolher). Precisa bater com a coluna `chunk.embedding` do Postgres.
+
 EMBEDDING_DIM = 1536
 
 
@@ -98,8 +97,7 @@ def _valor_chave() -> str | None:
     if not valor or valor.strip().startswith("sua_chave"):
         return None
     valor = valor.strip()
-    # Chaves da OpenAI sempre começam com "sk-". Valores como "key_..." são o
-    # ID da chave no painel, e não a chave secreta.
+    
     if provedor() == "openai" and not valor.startswith("sk-"):
         return None
     return valor
@@ -144,16 +142,13 @@ def criar_llm() -> Any:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         os.environ.setdefault("GOOGLE_API_KEY", chave or "")
-        # Sem `temperature` de propósito: nos modelos Gemini 3 o padrão (1.0) é
-        # o recomendado, e valores menores podem piorar o raciocínio.
+        
         def modelo(nome: str) -> Any:
-            # Sem limite de tempo, uma demora ou limite de cota deixa o app
-            # girando para sempre; assim o erro aparece na tela.
+           
             return ChatGoogleGenerativeAI(model=nome, timeout=60, max_retries=1)
 
         principal = modelo(os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash"))
-        # Se o modelo principal estiver sobrecarregado (503) ou sem cota,
-        # tenta automaticamente um modelo mais leve.
+        
         reserva = modelo(
             os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
         )
@@ -208,8 +203,7 @@ def dividir_documentos(documentos: list[Document]) -> list[Document]:
 
 def criar_vectorstore(chunks: list[Document]) -> FAISS:
     """Gera os embeddings dos chunks e monta o índice FAISS em memória."""
-    # normalize_L2: vetores do Gemini com 1536 dimensões não vêm normalizados,
-    # e sem isso o FAISS (distância euclidiana) ranquearia pior que o cosseno.
+  
     return _chamar(
         FAISS.from_documents, chunks, criar_embeddings(), normalize_L2=True
     )
@@ -272,8 +266,7 @@ class ChatPDFRAG:
         """Devolve (resposta, fontes). `historico` não inclui a pergunta atual."""
         historico = historico[-MAX_MENSAGENS_HISTORICO:]
 
-        # Perguntas como "e no segundo capítulo?" só fazem sentido com o
-        # histórico; reescrevemos antes de buscar no índice.
+        
         busca = pergunta
         if historico:
             busca = _chamar(
