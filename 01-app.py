@@ -1,42 +1,75 @@
+import os
 import streamlit as st
 from pathlib import Path
+from dotenv import load_dotenv
 from langchain_classic.memory import ConversationBufferMemory
-import time 
+from langchain_core.messages import AIMessage
 
+from rag import ChatPDFRAG
+
+load_dotenv()
 
 folder_files = Path(__file__).parent / "files"
 folder_files.mkdir(exist_ok=True)
 
 def criar_chain_conversa():
+    """Indexa os PDFs da pasta (RAG) e reinicia a memória da conversa."""
+    if not os.getenv("OPENAI_API_KEY"):
+        st.error("Defina OPENAI_API_KEY no arquivo .env para usar o chat.")
+        return False
+
+    try:
+        with st.spinner("Lendo e indexando os PDFs..."):
+            st.session_state["rag"] = ChatPDFRAG.from_pasta(folder_files)
+    except ValueError as erro:
+        st.error(str(erro))
+        return False
+
     st.session_state["chain"] = True
 
     memory = ConversationBufferMemory(return_messages=True)
     memory.chat_memory.add_user_message("Oi")
     memory.chat_memory.add_ai_message("Ola. Sou PDFBot.")
     st.session_state["memory"] = memory
+    return True
+
+def mostrar_fontes(chat, fontes):
+    if fontes:
+        with chat.expander("Fontes"):
+            for fonte in fontes:
+                st.write(f"📄 {fonte['arquivo']} — página {fonte['pagina']}")
 
 def chat_app():
-    st.header("🤖 Bem vindo ao ChatPDF", divider=True)   
+    st.header("🤖 Bem vindo ao ChatPDF", divider=True)
     if not "chain" in st.session_state:
         st.error("Faca o upload de pdfs para comecar")
         st.stop()
 
     memory = st.session_state["memory"]
+    rag = st.session_state["rag"]
     mensagens = memory.load_memory_variables({})["history"]
     container = st.container()
     for mensagem in mensagens:
         chat = container.chat_message(mensagem.type)
         chat.markdown(mensagem.content)
+        mostrar_fontes(chat, mensagem.additional_kwargs.get("fontes"))
 
     nova_mensagem =st.chat_input("Converse com seus documentos")
     if nova_mensagem:
         chat = container.chat_message("human")
         chat.markdown(nova_mensagem)
         chat = container.chat_message("ai")
-        chat.markdown("Gerando resposta")
-        time.sleep(2)
+        try:
+            with st.spinner("Gerando resposta..."):
+                resposta, fontes = rag.responder(nova_mensagem, mensagens)
+        except Exception as erro:
+            chat.error(f"Erro ao gerar a resposta: {erro}")
+            st.stop()
+
         memory.chat_memory.add_user_message(nova_mensagem)
-        memory.chat_memory.add_ai_message("Assistente novamente...")
+        memory.chat_memory.add_message(
+            AIMessage(content=resposta, additional_kwargs={"fontes": fontes})
+        )
         st.rerun()
 
 def save_uploaded_files(uploaded_files, folder):
@@ -64,9 +97,9 @@ def main():
             if len(list(folder_files.glob("*.pdf"))) == 0:
                 st.error("Adicionar arquivos pdf para inicializar o chat")
             else:
-                criar_chain_conversa()
-                st.success("Inicializado o Chat...")
-                st.rerun()
+                if criar_chain_conversa():
+                    st.success("Inicializado o Chat...")
+                    st.rerun()
 
     chat_app()
 
