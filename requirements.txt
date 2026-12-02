@@ -2,6 +2,7 @@ langchain
 langchain-classic
 langchain-core
 langchain-community
+langchain-google-genai
 langchain-openai
 langchain-text-splitters
 openai

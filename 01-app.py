@@ -1,21 +1,20 @@
-import os
 import streamlit as st
 from pathlib import Path
 from dotenv import load_dotenv
 from langchain_classic.memory import ConversationBufferMemory
 from langchain_core.messages import AIMessage
 
-from rag import ChatPDFRAG
+from rag import ChatPDFRAG, chave_configurada, mensagem_chave_ausente
 
-load_dotenv()
+load_dotenv(override=True)
 
 folder_files = Path(__file__).parent / "files"
 folder_files.mkdir(exist_ok=True)
 
 def criar_chain_conversa():
     """Indexa os PDFs da pasta (RAG) e reinicia a memória da conversa."""
-    if not os.getenv("OPENAI_API_KEY"):
-        st.error("Defina OPENAI_API_KEY no arquivo .env para usar o chat.")
+    if not chave_configurada():
+        st.error(mensagem_chave_ausente())
         return False
 
     try:
@@ -23,6 +22,11 @@ def criar_chain_conversa():
             st.session_state["rag"] = ChatPDFRAG.from_pasta(folder_files)
     except ValueError as erro:
         st.error(str(erro))
+        return False
+    except Exception as erro:
+        # Chave inválida, sem cota, sem internet etc.: mostra a causa em vez
+        # do traceback.
+        st.error(f"Erro ao indexar os PDFs: {erro}")
         return False
 
     st.session_state["chain"] = True
