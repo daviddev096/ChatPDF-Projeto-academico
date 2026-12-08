@@ -197,7 +197,6 @@ def dividir_documentos(documentos: list[Document]) -> list[Document]:
         chunk_overlap=CHUNK_OVERLAP,
     )
     chunks = splitter.split_documents(documentos)
-    # Chunks vazios (páginas só com imagem) só atrapalham a busca.
     return [c for c in chunks if c.page_content.strip()]
 
 
